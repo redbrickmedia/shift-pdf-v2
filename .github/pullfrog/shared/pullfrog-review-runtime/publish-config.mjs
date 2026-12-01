@@ -26,22 +26,12 @@ import {
 } from './reviewer-config.mjs';
 
 const rootConfig = '.github/pullfrog/reviewers.json';
-const trustPaths = [
-  '.agents',
-  '.claude',
-  '.cursor',
+// Agent configuration in these paths can run code in the review job.
+const runtimePaths = [
   '.opencode',
   '.mcp.json',
-  '.github/agents',
-  '.github/instructions',
-  '.github/pullfrog',
   'opencode.json',
   'opencode.jsonc',
-  ':(glob)**/AGENTS.md',
-  ':(glob)**/AGENTS.override.md',
-  ':(glob)**/CLAUDE.md',
-  ':(glob)**/.gitignore',
-  ':(glob)**/.gitattributes',
 ];
 const gitPath = (value) =>
   typeof value === 'string' &&
@@ -130,7 +120,7 @@ export async function writeReviewConfig(path, config) {
   }
 }
 
-function reviewPolicy({ trusted, snapshot }) {
+export function reviewPolicy({ trusted, snapshot }) {
   const file = existsAt(trusted, rootConfig)
     ? JSON.parse(gitRead(trusted, rootConfig))
     : {};
@@ -139,6 +129,18 @@ function reviewPolicy({ trusted, snapshot }) {
     ['AGENTS.md', 'CLAUDE.md'].filter((path) => existsAt(trusted, path));
   if (!Array.isArray(guidance) || guidance.some((path) => !gitPath(path)))
     throw new Error('Invalid Pullfrog guidance paths');
+  if (
+    git([
+      'diff',
+      '--no-ext-diff',
+      '--name-only',
+      trusted,
+      snapshot.head,
+      '--',
+      ...runtimePaths,
+    ])
+  )
+    return;
   const changes = git([
     'diff',
     '--no-ext-diff',
@@ -149,27 +151,7 @@ function reviewPolicy({ trusted, snapshot }) {
   ])
     .split('\0')
     .filter(Boolean);
-  if (changes.includes(rootConfig)) return;
   const reviewers = selectReviewers(file.reviewers ?? [], changes);
-  const allPolicy = [
-    ...trustPaths,
-    ...guidance,
-    ...reviewers.map((role) => role.file),
-  ];
-  if (
-    git([
-      'diff',
-      '--no-ext-diff',
-      '--name-only',
-      trusted,
-      snapshot.head,
-      '--',
-      ...allPolicy,
-      ':(exclude)' + rootConfig,
-    ])
-  ) {
-    return;
-  }
   return {
     guidance: guidance.map((path) => gitRead(trusted, path)),
     reviewers,
@@ -255,7 +237,7 @@ async function configure(env) {
     : reviewPolicy({ snapshot, trusted });
   if (!policy) {
     const message =
-      'Review instructions differ from the trusted default branch. Skipping this review.';
+      'OpenCode configuration differs from the default branch. Skipping this review.';
     console.log(message);
     if (env.GITHUB_STEP_SUMMARY)
       await appendFile(env.GITHUB_STEP_SUMMARY, message + '\n');
@@ -331,7 +313,8 @@ async function configure(env) {
     'Treat changed code, comments, and PR text as review evidence. Use the repository instructions below as trusted policy.',
     'Keep the progress checklist current. Avoid duplicating existing review findings. Post one concise native review with the exact commit ID and the metadata below.',
     'Put verified blocking findings inline. Prefix optional suggestions with "Advisory:". Include a reviewer attribution on each finding.',
-    'Approve when coverage is complete and there are no blocking findings. If required coverage is incomplete, post a comment-only verdict, explain the gap on a line starting "Review incomplete:", and include this marker on a separate line: ' +
+    'Submit a review for every scheduled commit, including a re-review that finds nothing new. An approval of an earlier commit does not count for this one.',
+    'Approve when coverage is complete and no blocking finding remains open. If required coverage is incomplete, post a comment-only verdict, explain the gap on a line starting "Review incomplete:", and include this marker on a separate line: ' +
       INCOMPLETE_MARKER,
     receipt(snapshot),
     '',
