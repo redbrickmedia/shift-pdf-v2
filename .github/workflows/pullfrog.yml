@@ -68,6 +68,9 @@ jobs:
         with:
           snapshot: ${{ needs.plan.outputs.snapshot }}
           workdir: ${{ github.workspace }}
+      - id: credentials
+        if: needs.plan.outputs.disposition == 'general' || steps.context.outputs.ready == 'true'
+        uses: redbrickmedia/shift-pdf-v2/.github/pullfrog/shared/pullfrog-opencode-pool@main
       - id: pullfrog
         if: needs.plan.outputs.disposition == 'general' || steps.context.outputs.ready == 'true'
         uses: pullfrog/pullfrog@v0
@@ -81,8 +84,8 @@ jobs:
           PULLFROG_SNAPSHOT: ${{ needs.plan.outputs.snapshot }}
           PULLFROG_AGENT: opencode
           PULLFROG_OPENCODE_VERSION: '2'
-          # OPENCODE_API_KEY is injected by Pullfrog after repository OIDC verification.
-          # Do not map an empty GitHub secret over the Pullfrog-managed credential.
+          # The trusted preflight selects a healthy Pullfrog-managed account.
+          OPENCODE_API_KEY: ${{ steps.credentials.outputs.api-key }}
       - name: Check for a superseded review that needs a new dispatch
         id: follow-up
         if: >-
