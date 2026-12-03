@@ -1,0 +1,221 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  chooseAccount,
+  collectManagedPool,
+  isPoolName,
+  parseUsage,
+} from './pool.mjs';
+
+const meter = (percent) => ({
+  status: 'ok',
+  percent,
+  resetsAt: '2026-12-04T00:00:00Z',
+});
+const usage = (percent) => ({
+  rolling: meter(percent),
+  weekly: meter(percent),
+  monthly: meter(percent),
+});
+const account = (name, percent) => ({
+  name,
+  status: 200,
+  usage: usage(percent),
+});
+const env = {
+  GITHUB_ACTIONS: 'true',
+  GITHUB_EVENT_NAME: 'schedule',
+  GITHUB_REPOSITORY: 'redbrickmedia/shift-github-actions',
+  GITHUB_RUN_ID: '123',
+  GITHUB_TOKEN: 'job-fixture',
+  ACTIONS_ID_TOKEN_REQUEST_URL: 'https://runner.example/oidc',
+  ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'identity-fixture',
+};
+const response = (status, data) => ({
+  status,
+  ok: status === 200,
+  json: async () => data,
+});
+
+test('discovers a growing pool including existing _1 and numbering gaps, without matching unrelated names', () => {
+  for (const name of [
+    'OPENCODE_API_KEY',
+    'OPENCODE_API_KEY_1',
+    'OPENCODE_API_KEY_99',
+  ])
+    assert.equal(isPoolName(name), true);
+  for (const name of [
+    'OPENCODE_API_KEY_BACKUP',
+    'OTHER_API_KEY',
+    'OPENCODE_API_KEY_0',
+    'OPENCODE_API_KEY_01',
+  ])
+    assert.equal(isPoolName(name), false);
+});
+
+test('excludes invalid, exhausted, unverified and duplicate credentials while spreading healthy runs deterministically', () => {
+  const accounts = [
+    account('one', 20),
+    account('two', 21),
+    { name: 'invalid', status: 401 },
+    account('empty', 100),
+    {
+      ...account('limited', 0),
+      usage: { ...usage(0), weekly: { ...meter(10), status: 'rate-limited' } },
+    },
+    { name: 'duplicate', duplicate: true },
+    { name: 'unreadable', status: 200 },
+  ];
+  const chosen = new Set(
+    Array.from(
+      { length: 30 },
+      (_, i) => chooseAccount(accounts, 'run:' + i).name
+    )
+  );
+  assert.deepEqual(chosen, new Set(['one', 'two']));
+  assert.equal(
+    chooseAccount(accounts, 'same').name,
+    chooseAccount(accounts, 'same').name
+  );
+  assert.equal(
+    chooseAccount([...accounts, account('healthier', 0)], 'same').name,
+    'healthier'
+  );
+  assert.throws(
+    () => chooseAccount([account('empty', 100)], 'same'),
+    /No usable/
+  );
+});
+
+test('usage parsing accepts only complete safe quota fields', () => {
+  assert.equal(
+    parseUsage({ usage: usage(10) }).rolling.resetsAt,
+    '2026-12-04T00:00:00.000Z'
+  );
+  for (const value of [
+    undefined,
+    {},
+    { usage: { rolling: meter(0) } },
+    { usage: usage(101) },
+    { usage: usage('10') },
+  ]) {
+    assert.throws(() => parseUsage(value), /Invalid usage/);
+  }
+});
+
+test('the collector uses only model-free GETs, masks trimmed credentials and reads more than four accounts with bounded concurrency', async () => {
+  let active = 0;
+  let peak = 0;
+  const masks = [];
+  const stored = Object.fromEntries(
+    Array.from({ length: 7 }, (_, i) => [
+      'OPENCODE_API_KEY_' + (i + 1),
+      ' credential-' + i + ' ',
+    ])
+  );
+  stored.UNRELATED_SECRET = 'other-fixture';
+  stored.OPENCODE_API_KEY_20 = stored.OPENCODE_API_KEY_1;
+  const result = await collectManagedPool(env, {
+    mask: (value) => masks.push(value),
+    fetch: async (url, options) => {
+      url = String(url);
+      assert.equal(options.method, 'GET');
+      assert.equal(options.redirect, 'error');
+      if (url.startsWith('https://runner.example/'))
+        return response(200, { value: 'oidc-fixture' });
+      if (
+        url ===
+        'https://pullfrog.com/api/repo/redbrickmedia/shift-github-actions/run-context'
+      ) {
+        assert.equal(options.headers['X-GitHub-OIDC-Token'], 'oidc-fixture');
+        return response(200, { dbSecrets: stored });
+      }
+      assert.equal(url, 'https://opencode.ai/inference/go/v1/usage');
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setImmediate(resolve));
+      active--;
+      return response(200, { usage: usage(10) });
+    },
+  });
+  assert.equal(result.report.accounts.length, 8);
+  assert.equal(result.credentials.size, 7);
+  assert.equal(peak, 4);
+  assert.ok(masks.includes('credential-0'));
+  assert.ok(!JSON.stringify(result.report).includes('credential-'));
+  assert.equal(result.report.modelGenerationRequestsSent, 0);
+});
+
+test('one unavailable or malformed account cannot suppress other accounts or leak error responses', async () => {
+  const result = await collectManagedPool(env, {
+    fetch: async (url, options) => {
+      url = String(url);
+      if (url.startsWith('https://runner.example/'))
+        return response(200, { value: 'oidc-fixture' });
+      if (url.startsWith('https://pullfrog.com/'))
+        return response(200, {
+          dbSecrets: {
+            OPENCODE_API_KEY: 'bad-fixture',
+            OPENCODE_API_KEY_2: 'good-fixture',
+          },
+        });
+      if (options.headers.Authorization === 'Bearer bad-fixture')
+        throw Error('never log bad-fixture');
+      return response(200, { usage: usage(0) });
+    },
+  });
+  assert.equal(result.report.quotaReadProved, true);
+  assert.equal(
+    chooseAccount(result.report.accounts, 'test').name,
+    'OPENCODE_API_KEY_2'
+  );
+  assert.ok(!JSON.stringify(result.report).includes('bad-fixture'));
+});
+
+test('an absent identity, local execution, fork event or unavailable Pullfrog secret store fails closed', async () => {
+  for (const override of [
+    { GITHUB_ACTIONS: 'false' },
+    { GITHUB_EVENT_NAME: 'pull_request' },
+    { GITHUB_TOKEN: '' },
+  ]) {
+    await assert.rejects(
+      collectManagedPool(
+        { ...env, ...override },
+        { fetch: () => assert.fail() }
+      ),
+      /trusted GitHub/
+    );
+  }
+  await assert.rejects(
+    collectManagedPool(env, {
+      fetch: async (url) =>
+        String(url).startsWith('https://runner.example/')
+          ? response(200, { value: 'oidc-fixture' })
+          : response(200, { secretsUnavailable: true }),
+    }),
+    /stored secrets unavailable/
+  );
+});
+
+test('the model-free identity audit rejects disclosure without OIDC and accepts explicit withholding', async () => {
+  for (const disclose of [false, true]) {
+    const run = collectManagedPool(env, {
+      verifyIdentity: true,
+      fetch: async (url, options) => {
+        url = String(url);
+        if (url.startsWith('https://runner.example/'))
+          return response(200, { value: 'oidc-fixture' });
+        if (url.startsWith('https://pullfrog.com/')) {
+          if (!options.headers['X-GitHub-OIDC-Token'] && !disclose)
+            return response(200, { secretsUnavailable: true });
+          return response(200, {
+            dbSecrets: { OPENCODE_API_KEY: 'fixture-key' },
+          });
+        }
+        return response(200, { usage: usage(0) });
+      },
+    });
+    if (disclose) await assert.rejects(run, /Negative control exposed/);
+    else assert.equal((await run).report.negativeControlVerified, true);
+  }
+});

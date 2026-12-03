@@ -4,23 +4,30 @@ Pullfrog dispatches `.github/workflows/pullfrog.yml` from `main`. Native Pullfro
 owns review requests, progress, GitHub reviews, approvals, and both status checks.
 Reviews run on Blacksmith with `opencode-go/deepseek-v4.1-flash` at max effort.
 
-## Add the provider key
+## Shared provider accounts
 
-Open <https://pullfrog.com/console/redbrickmedia/shift-pdf-v2>, choose **Secrets**,
-and add **`OPENCODE_API_KEY`** with the OpenCode Go key value. This is a Pullfrog
-repository secret, not a GitHub Actions secret. The native action retrieves it
-after verifying the run's repository through GitHub OIDC. No provider credential
-is passed to the plan or follow-up jobs. Do not add it to the shell allowlist.
-
-CLI alternative (the value is entered through a masked prompt):
+Store the OpenCode keys once in Pullfrog organization secrets: `OPENCODE_API_KEY`,
+`_1`, `_2` and any further numbered accounts. This repository inherits that
+pool. Add future accounts at organization scope; no per-repository copy or
+workflow edit is needed. Remove stale repository overrides after checking their
+consumers. The CLI prompts for a masked value:
 
 ```sh
-pullfrog secret set OPENCODE_API_KEY --repo redbrickmedia/shift-pdf-v2
+pullfrog secret set OPENCODE_API_KEY_3 --org redbrickmedia
 ```
 
-Keep the GitHub organization keys restricted to private repositories. This public
-workflow uses one Pullfrog-managed credential; it does not select from the private
-workflow's GitHub credential pool.
+A trusted preflight reads the pool with the job's signed GitHub OIDC identity,
+checks the five-hour/weekly/monthly usage and selects one healthy account before
+native Pullfrog starts. Invalid, exhausted and unreadable accounts are excluded.
+Selection is distributed by repository/run/attempt among similarly healthy keys.
+The selected key is masked and passed only to the native step; full usage reports
+are not uploaded publicly. No GitHub provider secret is needed or granted here.
+
+This uses the native action's managed-secret context protocol, isolated in the
+public helper with schema validation and fail-closed behavior. It does not start
+an AI session to inspect quota. Mid-review failover and central forecast/email
+alerts are separate follow-ups. Keep shell/push disabled and never add provider
+keys to a shell allowlist.
 
 ## Reviewer policy
 

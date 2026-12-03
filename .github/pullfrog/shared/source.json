@@ -17,11 +17,21 @@
     "pullfrog-review-runtime/review-output/package.json",
     "pullfrog-review-runtime/publishing.test.mjs",
     "pullfrog-review-runtime/follow-up.test.mjs",
-    "pullfrog-review-runtime/adapter.test.mjs"
+    "pullfrog-review-runtime/adapter.test.mjs",
+    "pullfrog-opencode-pool/action.yml",
+    "pullfrog-opencode-pool/index.mjs",
+    "pullfrog-opencode-pool/pool.mjs",
+    "pullfrog-opencode-pool/pool.test.mjs"
   ],
   "adaptations": [
     "Public repository action paths",
-    "Pullfrog-managed OPENCODE_API_KEY replaces GitHub key routing",
+    "Pullfrog-managed OpenCode pool via GitHub OIDC; no GitHub provider secrets",
     "Only specialist configuration is retained from runtime.mjs"
-  ]
+  ],
+  "fileRevisions": {
+    "pullfrog-opencode-pool/action.yml": "bf449dd07ae483e6294fa80113b51793c19a8d6a",
+    "pullfrog-opencode-pool/index.mjs": "bf449dd07ae483e6294fa80113b51793c19a8d6a",
+    "pullfrog-opencode-pool/pool.mjs": "bf449dd07ae483e6294fa80113b51793c19a8d6a",
+    "pullfrog-opencode-pool/pool.test.mjs": "bf449dd07ae483e6294fa80113b51793c19a8d6a"
+  }
 }

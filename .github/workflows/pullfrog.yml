@@ -10,10 +10,40 @@ on:
       name:
         description: Run name
         type: string
+      monitor-proof:
+        description: Isolated model-free credential proof
+        type: boolean
+        default: false
 
 permissions: {}
 
 jobs:
+  monitor-proof:
+    if: inputs.monitor-proof && github.ref == 'refs/heads/codex/pullfrog-managed-opencode-pool'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - id: credentials
+        uses: ./.github/pullfrog/shared/pullfrog-opencode-pool
+      - name: Verify the selected key with quota-only access
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          const response = await fetch('https://opencode.ai/inference/go/v1/usage', {
+            headers: { Authorization: 'Bearer ' + process.env.OPENCODE_API_KEY },
+            redirect: 'error', signal: AbortSignal.timeout(30_000),
+          });
+          console.log('Selected account usage response: HTTP ' + response.status);
+          if (!response.ok) process.exitCode = 1;
+          NODE
+        env:
+          OPENCODE_API_KEY: ${{ steps.credentials.outputs.api-key }}
   plan:
     name: Plan Pullfrog review
     if: >-
@@ -68,6 +98,9 @@ jobs:
         with:
           snapshot: ${{ needs.plan.outputs.snapshot }}
           workdir: ${{ github.workspace }}
+      - id: credentials
+        if: needs.plan.outputs.disposition == 'general' || steps.context.outputs.ready == 'true'
+        uses: redbrickmedia/shift-pdf-v2/.github/pullfrog/shared/pullfrog-opencode-pool@main
       - id: pullfrog
         if: needs.plan.outputs.disposition == 'general' || steps.context.outputs.ready == 'true'
         uses: pullfrog/pullfrog@v0
@@ -81,8 +114,8 @@ jobs:
           PULLFROG_SNAPSHOT: ${{ needs.plan.outputs.snapshot }}
           PULLFROG_AGENT: opencode
           PULLFROG_OPENCODE_VERSION: '2'
-          # OPENCODE_API_KEY is injected by Pullfrog after repository OIDC verification.
-          # Do not map an empty GitHub secret over the Pullfrog-managed credential.
+          # The trusted preflight selects a healthy Pullfrog-managed account.
+          OPENCODE_API_KEY: ${{ steps.credentials.outputs.api-key }}
       - name: Check for a superseded review that needs a new dispatch
         id: follow-up
         if: >-
