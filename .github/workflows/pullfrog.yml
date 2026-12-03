@@ -31,6 +31,21 @@ jobs:
           persist-credentials: false
       - id: credentials
         uses: ./.github/pullfrog/shared/pullfrog-opencode-pool
+      - name: Verify expanded pool and signed-identity requirement without a model
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { collectManagedPool } from './.github/pullfrog/shared/pullfrog-opencode-pool/pool.mjs';
+          const { report } = await collectManagedPool(process.env, { verifyIdentity: true, mask(value) {
+            console.log('::add-mask::' + value.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A'));
+          } });
+          console.log(JSON.stringify({ identityRequired: report.negativeControlVerified,
+            modelRequests: report.modelGenerationRequestsSent,
+            accounts: report.accounts.map(({ name, status, duplicate, usage }) => ({ name, status, duplicate, quotaAvailable: Boolean(usage) })) }));
+          if (!report.quotaReadProved) process.exitCode = 1;
+          NODE
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - name: Verify the selected key with quota-only access
         shell: bash
         run: |
