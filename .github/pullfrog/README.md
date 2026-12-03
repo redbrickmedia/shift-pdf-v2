@@ -6,8 +6,8 @@ Reviews run on Blacksmith with `opencode-go/deepseek-v4.1-flash` at max effort.
 
 ## Shared provider accounts
 
-Store the OpenCode keys once in Pullfrog organization secrets: `OPENCODE_API_KEY`,
-`_1`, `_2` and any further numbered accounts. This repository inherits that
+Store the OpenCode keys once in Pullfrog organization secrets: `OPENCODE_API_KEY_1`,
+`OPENCODE_API_KEY_2` and any further numbered accounts. This repository inherits that
 pool. Add future accounts at organization scope; no per-repository copy or
 workflow edit is needed. Remove stale repository overrides after checking their
 consumers. The CLI prompts for a masked value:
@@ -15,6 +15,10 @@ consumers. The CLI prompts for a masked value:
 ```sh
 pullfrog secret set OPENCODE_API_KEY_3 --org redbrickmedia
 ```
+
+The unnumbered stored secret is ignored. The selected numbered key is supplied as
+`OPENCODE_API_KEY` only in the native process environment; no duplicate stored
+secret or bootstrap alias is required.
 
 A trusted preflight reads the pool with the job's signed GitHub OIDC identity,
 checks the five-hour/weekly/monthly usage and selects one healthy account before

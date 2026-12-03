@@ -38,13 +38,10 @@ const response = (status, data) => ({
 });
 
 test('discovers a growing pool including existing _1 and numbering gaps, without matching unrelated names', () => {
-  for (const name of [
-    'OPENCODE_API_KEY',
-    'OPENCODE_API_KEY_1',
-    'OPENCODE_API_KEY_99',
-  ])
+  for (const name of ['OPENCODE_API_KEY_1', 'OPENCODE_API_KEY_99'])
     assert.equal(isPoolName(name), true);
   for (const name of [
+    'OPENCODE_API_KEY',
     'OPENCODE_API_KEY_BACKUP',
     'OTHER_API_KEY',
     'OPENCODE_API_KEY_0',
@@ -114,6 +111,7 @@ test('the collector uses only model-free GETs, masks trimmed credentials and rea
     ])
   );
   stored.UNRELATED_SECRET = 'other-fixture';
+  stored.OPENCODE_API_KEY = 'legacy-fixture';
   stored.OPENCODE_API_KEY_20 = stored.OPENCODE_API_KEY_1;
   const result = await collectManagedPool(env, {
     mask: (value) => masks.push(value),
@@ -131,6 +129,7 @@ test('the collector uses only model-free GETs, masks trimmed credentials and rea
         return response(200, { dbSecrets: stored });
       }
       assert.equal(url, 'https://opencode.ai/inference/go/v1/usage');
+      assert.notEqual(options.headers.Authorization, 'Bearer legacy-fixture');
       active++;
       peak = Math.max(peak, active);
       await new Promise((resolve) => setImmediate(resolve));
@@ -140,6 +139,7 @@ test('the collector uses only model-free GETs, masks trimmed credentials and rea
   });
   assert.equal(result.report.accounts.length, 8);
   assert.equal(result.credentials.size, 7);
+  assert.equal(result.credentials.has('OPENCODE_API_KEY'), false);
   assert.equal(peak, 4);
   assert.ok(masks.includes('credential-0'));
   assert.ok(!JSON.stringify(result.report).includes('credential-'));
@@ -155,7 +155,7 @@ test('one unavailable or malformed account cannot suppress other accounts or lea
       if (url.startsWith('https://pullfrog.com/'))
         return response(200, {
           dbSecrets: {
-            OPENCODE_API_KEY: 'bad-fixture',
+            OPENCODE_API_KEY_1: 'bad-fixture',
             OPENCODE_API_KEY_2: 'good-fixture',
           },
         });
@@ -170,6 +170,26 @@ test('one unavailable or malformed account cannot suppress other accounts or lea
     'OPENCODE_API_KEY_2'
   );
   assert.ok(!JSON.stringify(result.report).includes('bad-fixture'));
+});
+
+test('an unnumbered secret alone cannot bootstrap the numbered pool', async () => {
+  await assert.rejects(
+    collectManagedPool(env, {
+      fetch: async (url) => {
+        url = String(url);
+        if (url.startsWith('https://runner.example/'))
+          return response(200, { value: 'oidc-fixture' });
+        assert.ok(
+          url.startsWith('https://pullfrog.com/'),
+          'No quota request may use the unnumbered key'
+        );
+        return response(200, {
+          dbSecrets: { OPENCODE_API_KEY: 'legacy-fixture' },
+        });
+      },
+    }),
+    /No OpenCode credentials/
+  );
 });
 
 test('an absent identity, local execution, fork event or unavailable Pullfrog secret store fails closed', async () => {
@@ -209,7 +229,7 @@ test('the model-free identity audit rejects disclosure without OIDC and accepts 
           if (!options.headers['X-GitHub-OIDC-Token'] && !disclose)
             return response(200, { secretsUnavailable: true });
           return response(200, {
-            dbSecrets: { OPENCODE_API_KEY: 'fixture-key' },
+            dbSecrets: { OPENCODE_API_KEY_1: 'fixture-key' },
           });
         }
         return response(200, { usage: usage(0) });

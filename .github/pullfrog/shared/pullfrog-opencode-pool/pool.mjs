@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 
-export const isPoolName = (name) =>
-  /^OPENCODE_API_KEY(?:_[1-9]\d*)?$/.test(name);
+export const isPoolName = (name) => /^OPENCODE_API_KEY_[1-9]\d*$/.test(name);
 const object = (value) =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 

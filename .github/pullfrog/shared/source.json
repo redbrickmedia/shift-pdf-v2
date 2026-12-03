@@ -31,7 +31,7 @@
   "fileRevisions": {
     "pullfrog-opencode-pool/action.yml": "bf449dd07ae483e6294fa80113b51793c19a8d6a",
     "pullfrog-opencode-pool/index.mjs": "bf449dd07ae483e6294fa80113b51793c19a8d6a",
-    "pullfrog-opencode-pool/pool.mjs": "bf449dd07ae483e6294fa80113b51793c19a8d6a",
-    "pullfrog-opencode-pool/pool.test.mjs": "bf449dd07ae483e6294fa80113b51793c19a8d6a"
+    "pullfrog-opencode-pool/pool.mjs": "dd69267cd9af105ad999c315ae6242feab826f0b",
+    "pullfrog-opencode-pool/pool.test.mjs": "dd69267cd9af105ad999c315ae6242feab826f0b"
   }
 }
