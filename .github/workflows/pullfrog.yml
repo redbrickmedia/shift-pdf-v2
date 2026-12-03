@@ -62,12 +62,16 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.head || github.sha }}
           persist-credentials: false
+      - id: lifecycle-token
+        if: steps.revision.outputs.state == 'current'
+        uses: pullfrog/pullfrog/get-installation-token@v0
       - id: context
         if: steps.revision.outputs.state == 'current'
         uses: redbrickmedia/shift-pdf-v2/.github/pullfrog/shared/pullfrog-review-runtime/prepare@main
         with:
           snapshot: ${{ needs.plan.outputs.snapshot }}
           workdir: ${{ github.workspace }}
+          cancellation-token: ${{ steps.lifecycle-token.outputs.token }}
       - id: pullfrog
         if: needs.plan.outputs.disposition == 'general' || steps.context.outputs.ready == 'true'
         uses: pullfrog/pullfrog@v0
@@ -83,6 +87,14 @@ jobs:
           PULLFROG_OPENCODE_VERSION: '2'
           # OPENCODE_API_KEY is injected by Pullfrog after repository OIDC verification.
           # Do not map an empty GitHub secret over the Pullfrog-managed credential.
+      - name: Record review diagnostics
+        if: '!cancelled()'
+        shell: bash
+        run: |
+          if [[ -f "$RUNNER_TEMP/pullfrog-lifecycle.log" ]]; then
+            cat "$RUNNER_TEMP/pullfrog-lifecycle.log"
+            cat "$RUNNER_TEMP/pullfrog-lifecycle.log" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Check for a superseded review that needs a new dispatch
         id: follow-up
         if: >-

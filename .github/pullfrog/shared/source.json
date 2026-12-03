@@ -17,11 +17,24 @@
     "pullfrog-review-runtime/review-output/package.json",
     "pullfrog-review-runtime/publishing.test.mjs",
     "pullfrog-review-runtime/follow-up.test.mjs",
-    "pullfrog-review-runtime/adapter.test.mjs"
+    "pullfrog-review-runtime/adapter.test.mjs",
+    "pullfrog-review-runtime/lifecycle.mjs",
+    "pullfrog-review-runtime/lifecycle.test.mjs",
+    "pullfrog-review-runtime/review-plugin.test.mjs"
   ],
   "adaptations": [
     "Public repository action paths",
     "Pullfrog-managed OPENCODE_API_KEY replaces GitHub key routing",
     "Only specialist configuration is retained from runtime.mjs"
-  ]
+  ],
+  "fileRevisions": {
+    "pullfrog-review-gate/gate.mjs": "159ebd95f3de24af6ccb203a78712367146d9bef",
+    "pullfrog-review-gate/gate.test.mjs": "159ebd95f3de24af6ccb203a78712367146d9bef",
+    "pullfrog-review-runtime/publish-config.mjs": "159ebd95f3de24af6ccb203a78712367146d9bef",
+    "pullfrog-review-runtime/prepare/action.yml": "159ebd95f3de24af6ccb203a78712367146d9bef",
+    "pullfrog-review-runtime/review-output/index.js": "159ebd95f3de24af6ccb203a78712367146d9bef",
+    "pullfrog-review-runtime/lifecycle.mjs": "159ebd95f3de24af6ccb203a78712367146d9bef",
+    "pullfrog-review-runtime/lifecycle.test.mjs": "159ebd95f3de24af6ccb203a78712367146d9bef",
+    "pullfrog-review-runtime/review-plugin.test.mjs": "159ebd95f3de24af6ccb203a78712367146d9bef"
+  }
 }

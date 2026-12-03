@@ -6,6 +6,10 @@ Reviews run on Blacksmith with `opencode-go/deepseek-v4.1-flash` at max effort.
 
 ## Add the provider key
 
+An inherited Pullfrog organization `OPENCODE_API_KEY` is sufficient; this
+repository's live verification already passed with that inherited credential.
+The repository-secret steps below are only needed for an intentional override.
+
 Open <https://pullfrog.com/console/redbrickmedia/shift-pdf-v2>, choose **Secrets**,
 and add **`OPENCODE_API_KEY`** with the OpenCode Go key value. This is a Pullfrog
 repository secret, not a GitHub Actions secret. The native action retrieves it
@@ -35,6 +39,20 @@ suggestions alongside approvals. The runtime takes guidance and reviewer definit
 from `main`. It skips a PR that changes `.opencode`, `.mcp.json`, `opencode.json`, or
 `opencode.jsonc`, because agent configuration in those paths can run code in the
 review job. OpenCode also reads `AGENTS.md` and `CLAUDE.md` from the PR checkout.
+
+## Closing a PR during review
+
+The trusted guard polls PR state every 15 seconds, including while the model is
+thinking. Closing or merging the PR cancels that review's own workflow run.
+Review runs cannot call the native reopen tool, and checkout and publication
+recheck live eligibility. Once this run observes closure, reopening the PR does
+not revive it; a new native review request starts a new run.
+
+Cancellation uses the existing Pullfrog app's current-repository token through
+GitHub OIDC. It stays in the trusted guard process and is revoked by the action's
+post step. No new provider key, GitHub secret or workflow permission is needed.
+After deployment, close a disposable PR mid-review and verify cancellation,
+no subsequent approval, and that the PR remains closed.
 
 ## Public repository controls
 
