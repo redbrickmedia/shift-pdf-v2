@@ -29,6 +29,19 @@ an AI session to inspect quota. Mid-review failover and central forecast/email
 alerts are separate follow-ups. Keep shell/push disabled and never add provider
 keys to a shell allowlist.
 
+## Model-free validation
+
+[Public proof 47205669234](https://github.com/redbrickmedia/shift-pdf-v2/actions/runs/47205669234)
+read this repository's Pullfrog-managed pool with a signed runner identity. All
+four numbered accounts returned valid usage data, and the invalid unnumbered key
+was excluded. The selected masked key also returned HTTP 200 from the usage API.
+The negative control received no OpenCode key without OIDC. Every native review
+job was skipped: no agent or model-generation endpoint was invoked.
+
+The temporary proof input/job is removed from the adoption diff. After deployment,
+run a fresh current-head native review to verify DeepSeek/max, both checks and the
+GitHub approval. Quota-only validation does not replace that review canary.
+
 ## Reviewer policy
 
 `reviewers.json` lists this repository's existing trusted instructions. It includes

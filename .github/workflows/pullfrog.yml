@@ -10,55 +10,10 @@ on:
       name:
         description: Run name
         type: string
-      monitor-proof:
-        description: Isolated model-free credential proof
-        type: boolean
-        default: false
 
 permissions: {}
 
 jobs:
-  monitor-proof:
-    if: inputs.monitor-proof && github.ref == 'refs/heads/codex/pullfrog-managed-opencode-pool'
-    runs-on: blacksmith-2vcpu-ubuntu-2404
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
-        with:
-          persist-credentials: false
-      - id: credentials
-        uses: ./.github/pullfrog/shared/pullfrog-opencode-pool
-      - name: Verify expanded pool and signed-identity requirement without a model
-        shell: bash
-        run: |
-          node --input-type=module <<'NODE'
-          import { collectManagedPool } from './.github/pullfrog/shared/pullfrog-opencode-pool/pool.mjs';
-          const { report } = await collectManagedPool(process.env, { verifyIdentity: true, mask(value) {
-            console.log('::add-mask::' + value.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A'));
-          } });
-          console.log(JSON.stringify({ identityRequired: report.negativeControlVerified,
-            modelRequests: report.modelGenerationRequestsSent,
-            accounts: report.accounts.map(({ name, status, duplicate, usage }) => ({ name, status, duplicate, quotaAvailable: Boolean(usage) })) }));
-          if (!report.quotaReadProved) process.exitCode = 1;
-          NODE
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-      - name: Verify the selected key with quota-only access
-        shell: bash
-        run: |
-          node --input-type=module <<'NODE'
-          const response = await fetch('https://opencode.ai/inference/go/v1/usage', {
-            headers: { Authorization: 'Bearer ' + process.env.OPENCODE_API_KEY },
-            redirect: 'error', signal: AbortSignal.timeout(30_000),
-          });
-          console.log('Selected account usage response: HTTP ' + response.status);
-          if (!response.ok) process.exitCode = 1;
-          NODE
-        env:
-          OPENCODE_API_KEY: ${{ steps.credentials.outputs.api-key }}
   plan:
     name: Plan Pullfrog review
     if: >-
