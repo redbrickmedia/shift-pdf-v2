@@ -35,8 +35,10 @@ selection and delegation remain available when repository-owned roles are added.
 
 The public runtime preserves current-revision checks, automatic review deduplication,
 superseded-review recovery, concise findings with reviewer attribution, and advisory
-suggestions alongside approvals. PR changes to trusted review policy are declined;
-they cannot supply their own instructions to a credential-bearing review.
+suggestions alongside approvals. The runtime takes guidance and reviewer definitions
+from `main`. It skips a PR that changes `.opencode`, `.mcp.json`, `opencode.json`, or
+`opencode.jsonc`, because agent configuration in those paths can run code in the
+review job. OpenCode also reads `AGENTS.md` and `CLAUDE.md` from the PR checkout.
 
 ## Closing a PR during review
 

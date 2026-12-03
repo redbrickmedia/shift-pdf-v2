@@ -1,11 +1,20 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, rmdir } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  rmdir,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
   authenticatedGitEnv,
   addNativeReviewInstructions,
+  reviewPolicy,
   selectReviewers,
   writeReviewConfig,
 } from './publish-config.mjs';
@@ -32,6 +41,57 @@ test('specialist selection uses directory boundaries and rejects unsafe source p
         ['src/ui/component.ts']
       ),
     /Invalid/
+  );
+});
+
+test('instruction and review policy changes are reviewed and OpenCode configuration changes are skipped', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'pullfrog-review-policy-'));
+  const cwd = process.cwd();
+  t.after(async () => {
+    process.chdir(cwd);
+    await rm(dir, { recursive: true, force: true });
+  });
+  const commit = async (path, content) => {
+    await mkdir(join(dir, path, '..'), { recursive: true });
+    await writeFile(join(dir, path), content);
+    const git = (...args) =>
+      execFileSync(
+        'git',
+        [
+          '-c',
+          'user.name=test',
+          '-c',
+          'user.email=test@example.invalid',
+          ...args,
+        ],
+        { cwd: dir, encoding: 'utf8' }
+      ).trim();
+    git('add', '--all');
+    git('commit', '--quiet', '--message', path);
+    return git('rev-parse', 'HEAD');
+  };
+  execFileSync('git', ['init', '--quiet'], { cwd: dir });
+  const trusted = await commit('AGENTS.md', 'Trusted guidance.\n');
+  const instructions = await commit('AGENTS.md', 'Changed guidance.\n');
+  const policy = await commit(
+    '.github/pullfrog/reviewers.json',
+    '{ "guidance": [] }\n'
+  );
+  const plugin = await commit(
+    '.opencode/plugins/plugin.js',
+    'export default {};\n'
+  );
+  process.chdir(dir);
+
+  for (const head of [instructions, policy]) {
+    assert.deepEqual(
+      reviewPolicy({ trusted, snapshot: { mergeBase: trusted, head } }),
+      { guidance: ['Trusted guidance.\n'], reviewers: [] }
+    );
+  }
+  assert.equal(
+    reviewPolicy({ trusted, snapshot: { mergeBase: trusted, head: plugin } }),
+    undefined
   );
 });
 

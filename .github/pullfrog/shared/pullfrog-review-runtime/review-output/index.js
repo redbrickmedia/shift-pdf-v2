@@ -34,8 +34,9 @@ export default {
       if (!checkout && !publish) return;
       if (!process.env.PULLFROG_CONTEXT_URL)
         throw new Error('Missing the live Pullfrog review guard');
+      // A fresh check may wait for one pending read before its own 20s read.
       const guard = await fetch(process.env.PULLFROG_CONTEXT_URL, {
-        signal: AbortSignal.timeout(35_000),
+        signal: AbortSignal.timeout(45_000),
       });
       if (guard.status === 410)
         throw new Error('The PR closed; this review has been stopped');

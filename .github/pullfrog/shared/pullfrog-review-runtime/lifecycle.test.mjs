@@ -146,6 +146,75 @@ test('a push, transient read failure, fork, or invalid snapshot does not request
   );
 });
 
+test('a tool check waits for a pre-existing open read, then samples closure afresh', async () => {
+  let finishRead;
+  let reads = 0;
+  const writes = [];
+  const lifecycle = reviewLifecycle(
+    snapshot,
+    context,
+    {
+      get: async () => {
+        if (++reads === 1)
+          return new Promise((resolve) => {
+            finishRead = resolve;
+          });
+        return { ...open, state: 'closed' };
+      },
+    },
+    { request: async (...args) => writes.push(args) }
+  );
+  const poll = lifecycle.refresh();
+  const publish = lifecycle.refresh({ fresh: true });
+  const checkout = lifecycle.refresh({ fresh: true });
+  assert.equal(reads, 1);
+  // GitHub sampled this request while open; the PR closed before tool checks.
+  finishRead(open);
+  assert.deepEqual(await poll, { state: 'current' });
+  assert.deepEqual(await publish, { state: 'closed' });
+  assert.deepEqual(await checkout, { state: 'closed' });
+  assert.equal(reads, 2);
+  assert.deepEqual(writes, [
+    ['/actions/runs/313/cancel', { method: 'POST', empty: true }],
+  ]);
+});
+
+test('a tool check retries after a pending read fails and still fails closed on its own read error', async () => {
+  for (const failFresh of [false, true]) {
+    let failRead;
+    let reads = 0;
+    const lifecycle = reviewLifecycle(
+      snapshot,
+      context,
+      {
+        get: async () => {
+          if (++reads === 1)
+            return new Promise((resolve, reject) => {
+              failRead = reject;
+            });
+          if (failFresh) throw Error('fresh read failed');
+          return open;
+        },
+      },
+      {
+        request: () =>
+          assert.fail('An open or unreadable PR must not be cancelled'),
+      }
+    );
+    const poll = lifecycle.refresh();
+    const pollFailed = assert.rejects(poll, /pending read failed/);
+    const publish = lifecycle.refresh({ fresh: true });
+    const result = failFresh
+      ? assert.rejects(publish, /fresh read failed/)
+      : publish;
+    failRead(Error('pending read failed'));
+    await pollFailed;
+    if (failFresh) await result;
+    else assert.deepEqual(await result, { state: 'current' });
+    assert.equal(reads, 2);
+  }
+});
+
 test('the watcher cancels mid-flight without a tool call and releases its timer on shutdown', async () => {
   let pr = open;
   const writes = [];
