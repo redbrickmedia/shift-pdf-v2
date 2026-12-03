@@ -12,6 +12,7 @@ export function reviewLifecycle(
   let closed = false;
   let cancelled = false;
   let pending;
+  const reportedFailures = new Set();
   function refresh({ fresh = false } = {}) {
     // Tool checks must not reuse a read begun before that check arrived.
     // Once it settles, start (or join) a read begun after this call.
@@ -31,10 +32,31 @@ export function reviewLifecycle(
             { method: 'POST', empty: true }
           );
           cancelled = true;
-        } catch {
+        } catch (error) {
           // Remain closed to tools and retry on the next poll. A transport
           // failure must never restore the ability to publish or reopen.
-          onCancelError();
+          const status =
+            /^GitHub POST \/actions\/runs\/[1-9]\d*\/cancel failed \(([45]\d{2})\)\.$/.exec(
+              error?.message ?? ''
+            )?.[1];
+          const reason = status
+            ? 'HTTP ' + status
+            : error?.name === 'TimeoutError'
+              ? 'request timeout'
+              : 'transport or unexpected error';
+          if (!reportedFailures.has(reason) && reportedFailures.size < 5) {
+            reportedFailures.add(reason);
+            // Never forward raw errors, response bodies or credentials.
+            await Promise.resolve()
+              .then(() =>
+                onCancelError(
+                  'Pullfrog workflow cancellation failed (' +
+                    reason +
+                    '); the PR remains blocked and cancellation will retry.\n'
+                )
+              )
+              .catch(() => {});
+          }
         }
       }
       return { state: 'closed' };

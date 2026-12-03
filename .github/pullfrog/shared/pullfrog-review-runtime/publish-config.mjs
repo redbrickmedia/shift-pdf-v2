@@ -195,7 +195,9 @@ async function serve(env) {
     snapshot,
     context,
     github,
-    githubApi(env.GITHUB_REPOSITORY, env.PULLFROG_CANCELLATION_TOKEN)
+    githubApi(env.GITHUB_REPOSITORY, env.PULLFROG_CANCELLATION_TOKEN),
+    (message) =>
+      appendFile(join(env.RUNNER_TEMP, 'pullfrog-lifecycle.log'), message)
   );
   const path = '/' + randomUUID() + '/current';
   const server = createServer(async (request, response) => {

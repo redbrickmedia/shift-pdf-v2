@@ -90,6 +90,57 @@ test('polling and a simultaneous publish check share one cancellation request', 
   assert.equal(calls, 1);
 });
 
+test('cancellation diagnostics are sanitized, deduplicated and bounded without restoring eligibility', async () => {
+  const messages = [];
+  let error = Error('GitHub POST /actions/runs/313/cancel failed (403).');
+  const lifecycle = reviewLifecycle(
+    snapshot,
+    context,
+    { get: async () => ({ ...open, state: 'closed' }) },
+    {
+      request: async () => {
+        throw error;
+      },
+    },
+    (message) => messages.push(message)
+  );
+  for (let attempt = 0; attempt < 3; attempt++)
+    assert.equal((await lifecycle.refresh()).state, 'closed');
+  assert.equal(messages.length, 1);
+  assert.match(messages[0], /HTTP 403/);
+  error = Error('Bearer secret-value should never appear in a log');
+  await lifecycle.refresh();
+  assert.equal(messages.length, 2);
+  assert.ok(messages.every((message) => !message.includes('secret-value')));
+  for (let status = 400; status < 410; status++) {
+    error = Error(
+      'GitHub POST /actions/runs/313/cancel failed (' + status + ').'
+    );
+    await lifecycle.refresh();
+  }
+  assert.equal(messages.length, 5);
+});
+
+test('diagnostic sink failures do not change closure or prevent cancellation retry', async () => {
+  let calls = 0;
+  const lifecycle = reviewLifecycle(
+    snapshot,
+    context,
+    { get: async () => ({ ...open, state: 'closed' }) },
+    {
+      request: async () => {
+        if (++calls === 1) throw Error('failed');
+      },
+    },
+    async () => {
+      throw Error('log disk unavailable');
+    }
+  );
+  assert.equal((await lifecycle.refresh()).state, 'closed');
+  assert.equal((await lifecycle.refresh()).state, 'closed');
+  assert.equal(calls, 2);
+});
+
 test('a push, transient read failure, fork, or invalid snapshot does not request cancellation', async () => {
   const cancellation = {
     request: () => assert.fail('Must not cancel unrelated or unverified state'),
