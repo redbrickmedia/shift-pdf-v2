@@ -60,6 +60,20 @@ from `main`. It skips a PR that changes `.opencode`, `.mcp.json`, `opencode.json
 `opencode.jsonc`, because agent configuration in those paths can run code in the
 review job. OpenCode also reads `AGENTS.md` and `CLAUDE.md` from the PR checkout.
 
+## Closing a PR during review
+
+The trusted guard polls PR state every 15 seconds, including while the model is
+thinking. Closing or merging the PR cancels that review's own workflow run.
+Review runs cannot call the native reopen tool, and checkout and publication
+recheck live eligibility. Once this run observes closure, reopening the PR does
+not revive it; a new native review request starts a new run.
+
+Cancellation uses the existing Pullfrog app's current-repository token through
+GitHub OIDC. It stays in the trusted guard process and is revoked by the action's
+post step. No new provider key, GitHub secret or workflow permission is needed.
+After deployment, close a disposable PR mid-review and verify cancellation,
+no subsequent approval, and that the PR remains closed.
+
 ## Public repository controls
 
 Enable automatic reviews, re-review on pushes, GitHub approvals, reviews of Pullfrog's
