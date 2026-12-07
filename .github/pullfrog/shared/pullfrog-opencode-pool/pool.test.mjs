@@ -146,6 +146,34 @@ test('the collector uses only model-free GETs, masks trimmed credentials and rea
   assert.equal(result.report.modelGenerationRequestsSent, 0);
 });
 
+test('the collector does not mask empty context tokens', async () => {
+  const masks = [];
+  await collectManagedPool(env, {
+    mask: (value) => masks.push(value),
+    fetch: async (url) => {
+      url = String(url);
+      if (url.startsWith('https://runner.example/'))
+        return response(200, { value: 'oidc-fixture' });
+      if (
+        url ===
+        'https://pullfrog.com/api/repo/redbrickmedia/shift-github-actions/run-context'
+      ) {
+        return response(200, {
+          apiToken: '',
+          credentialAccess: { token: '' },
+          dbSecrets: { OPENCODE_API_KEY_1: 'fixture-key' },
+        });
+      }
+      return response(200, { usage: usage(10) });
+    },
+  });
+  assert.deepEqual(
+    masks.filter((value) => value === ''),
+    []
+  );
+  assert.ok(masks.includes('fixture-key'));
+});
+
 test('one unavailable or malformed account cannot suppress other accounts or leak error responses', async () => {
   const result = await collectManagedPool(env, {
     fetch: async (url, options) => {

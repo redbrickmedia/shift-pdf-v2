@@ -103,10 +103,11 @@ export async function collectManagedPool(
   }
   function readSecrets(data, requireAvailable = true) {
     if (!object(data)) throw Error('Pullfrog context was not an object.');
-    if (typeof data.apiToken === 'string') mask(data.apiToken);
+    if (typeof data.apiToken === 'string' && data.apiToken) mask(data.apiToken);
     if (
       object(data.credentialAccess) &&
-      typeof data.credentialAccess.token === 'string'
+      typeof data.credentialAccess.token === 'string' &&
+      data.credentialAccess.token
     )
       mask(data.credentialAccess.token);
     const stored = object(data.dbSecrets) ? data.dbSecrets : {};
