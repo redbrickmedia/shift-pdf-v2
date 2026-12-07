@@ -41,9 +41,9 @@
     "pullfrog-review-runtime/lifecycle.mjs": "159ebd95f3de24af6ccb203a78712367146d9bef",
     "pullfrog-review-runtime/lifecycle.test.mjs": "159ebd95f3de24af6ccb203a78712367146d9bef",
     "pullfrog-review-runtime/review-plugin.test.mjs": "159ebd95f3de24af6ccb203a78712367146d9bef",
-    "pullfrog-opencode-pool/action.yml": "bf449dd07ae483e6294fa80113b51793c19a8d6a",
-    "pullfrog-opencode-pool/index.mjs": "bf449dd07ae483e6294fa80113b51793c19a8d6a",
-    "pullfrog-opencode-pool/pool.mjs": "dd69267cd9af105ad999c315ae6242feab826f0b",
-    "pullfrog-opencode-pool/pool.test.mjs": "dd69267cd9af105ad999c315ae6242feab826f0b"
+    "pullfrog-opencode-pool/action.yml": "e60ccd7bd5f28da4102532426a6a8f163b8ba813",
+    "pullfrog-opencode-pool/index.mjs": "e60ccd7bd5f28da4102532426a6a8f163b8ba813",
+    "pullfrog-opencode-pool/pool.mjs": "36a6546cd51bd8d9aba842eccf86b3212929ad64",
+    "pullfrog-opencode-pool/pool.test.mjs": "36a6546cd51bd8d9aba842eccf86b3212929ad64"
   }
 }
