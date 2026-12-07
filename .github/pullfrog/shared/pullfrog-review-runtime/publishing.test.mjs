@@ -20,7 +20,7 @@ import {
   writeReviewConfig,
 } from './publish-config.mjs';
 
-test('the review instruction asks the lead to update the progress checklist after each stage', () => {
+test('the review instruction gives the lead explicit progress checklist checkpoints', () => {
   const sha = (character) => character.repeat(40);
   const snapshot = {
     number: 7,
@@ -37,17 +37,26 @@ test('the review instruction asks the lead to update the progress checklist afte
   );
   assert.match(
     instruction,
-    /create a short task list with OpenCode's `todowrite` tool/
+    /Keep the progress checklist current with OpenCode's `todowrite` tool\./
   );
+  assert.match(instruction, /Create it after confirming the review target\./);
   assert.match(
     instruction,
-    /Update the list as each stage finishes, marking that stage completed and the next one in progress before starting it\./
+    /Then call `todowrite` again at each of these points, marking the finished item completed and the next one in progress:/
   );
+  assert.match(instruction, /after reading the full diff/);
   assert.match(
     instruction,
-    /Record progress during long investigations as meaningful steps finish\./
+    /immediately before dispatching specialist reviewers, if any/
   );
-  assert.doesNotMatch(instruction, /Keep the progress checklist current/);
+  assert.match(instruction, /immediately after they all return/);
+  assert.match(instruction, /before drafting the review/);
+  assert.match(instruction, /after GitHub accepts the review/);
+  assert.match(instruction, /Do not save these updates for the end\./);
+  assert.match(
+    instruction,
+    /During a long investigation, also update it as meaningful steps finish\./
+  );
   assert.match(
     instruction,
     /^Review only PR #7 on its exact checked-out head a{40}\./

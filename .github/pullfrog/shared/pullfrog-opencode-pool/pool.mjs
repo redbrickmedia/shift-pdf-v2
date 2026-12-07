@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
 
+const ROLLING_RESERVE_PERCENT = 95;
+const WEEKLY_RESERVE_PERCENT = 98;
+
 export const isPoolName = (name) => /^OPENCODE_API_KEY_[1-9]\d*$/.test(name);
 const object = (value) =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -42,6 +45,12 @@ export function chooseAccount(accounts, seed) {
     throw Error(
       'No usable OpenCode Go account. Check the quota report or update Pullfrog organization secrets.'
     );
+  const preferred = usable.filter(
+    ({ usage }) =>
+      usage.rolling?.percent < ROLLING_RESERVE_PERCENT &&
+      usage.weekly?.percent < WEEKLY_RESERVE_PERCENT
+  );
+  const pool = preferred.length ? preferred : usable;
   // Prefer a healthier bottleneck, with stable per-run distribution among
   // accounts in the same ten-percentage-point band.
   const band = (account) =>
@@ -49,8 +58,8 @@ export function chooseAccount(accounts, seed) {
       Math.max(...Object.values(account.usage).map((meter) => meter.percent)) /
         10
     );
-  const best = Math.min(...usable.map(band));
-  const candidates = usable
+  const best = Math.min(...pool.map(band));
+  const candidates = pool
     .filter((account) => band(account) === best)
     .sort((a, b) => a.name.localeCompare(b.name));
   const index =
