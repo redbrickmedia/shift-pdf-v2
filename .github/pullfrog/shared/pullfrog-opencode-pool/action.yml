@@ -1,0 +1,25 @@
+name: Pullfrog-managed OpenCode pool
+description: Read native Pullfrog-managed credentials and quota without running an AI agent
+inputs:
+  mode:
+    description: Select one healthy account or report quota only
+    default: select
+outputs:
+  api-key:
+    description: Masked selected credential for a step in the same trusted job only
+    value: '${{ steps.pool.outputs.api-key }}'
+  account:
+    description: Selected account name, never its value
+    value: '${{ steps.pool.outputs.account }}'
+  report-path:
+    description: Runner-local JSON report containing only labels and usage meters
+    value: '${{ steps.pool.outputs.report-path }}'
+runs:
+  using: composite
+  steps:
+    - id: pool
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/index.mjs"
+      env:
+        GITHUB_TOKEN: '${{ github.token }}'
+        PULLFROG_POOL_MODE: '${{ inputs.mode }}'
