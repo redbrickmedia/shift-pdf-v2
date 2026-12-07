@@ -14,10 +14,47 @@ import test from 'node:test';
 import {
   authenticatedGitEnv,
   addNativeReviewInstructions,
+  reviewInstruction,
   reviewPolicy,
   selectReviewers,
   writeReviewConfig,
 } from './publish-config.mjs';
+
+test('the review instruction asks the lead to update the progress checklist after each stage', () => {
+  const sha = (character) => character.repeat(40);
+  const snapshot = {
+    number: 7,
+    runId: 42,
+    baseRef: 'main',
+    head: sha('a'),
+    base: sha('b'),
+    mergeBase: sha('c'),
+  };
+  const instruction = reviewInstruction(
+    snapshot,
+    ['ui'],
+    ['Repository guidance.']
+  );
+  assert.match(
+    instruction,
+    /create a short task list with OpenCode's `todowrite` tool/
+  );
+  assert.match(
+    instruction,
+    /Update the list as each stage finishes, marking that stage completed and the next one in progress before starting it\./
+  );
+  assert.match(
+    instruction,
+    /Record progress during long investigations as meaningful steps finish\./
+  );
+  assert.doesNotMatch(instruction, /Keep the progress checklist current/);
+  assert.match(
+    instruction,
+    /^Review only PR #7 on its exact checked-out head a{40}\./
+  );
+  assert.match(instruction, /Required specialist reviewers: ui\./);
+  assert.ok(instruction.endsWith('\n\nRepository guidance.'));
+});
 
 test('specialist selection uses directory boundaries and rejects unsafe source paths', () => {
   const frontend = { name: 'ui', file: '.agents/ui.md', paths: ['src/ui'] };
