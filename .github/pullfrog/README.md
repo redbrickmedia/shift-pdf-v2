@@ -23,7 +23,11 @@ secret or bootstrap alias is required.
 A trusted preflight reads the pool with the job's signed GitHub OIDC identity,
 checks the five-hour/weekly/monthly usage and selects one healthy account before
 native Pullfrog starts. Invalid, exhausted and unreadable accounts are excluded.
-Selection is distributed by repository/run/attempt among similarly healthy keys.
+Selection prefers accounts below 95% rolling (five-hour) usage and below 98%
+weekly usage. If none meet both thresholds, all usable accounts are eligible.
+Monthly usage has no reserve threshold. In either case, selection favors a lower
+bottleneck usage band across all three meters and distributes accounts in that
+band by repository/run/attempt.
 The selected key is masked and passed only to the native step; full usage reports
 are not uploaded publicly. No GitHub provider secret is needed or granted here.
 

@@ -12,15 +12,18 @@ const meter = (percent) => ({
   percent,
   resetsAt: '2026-12-04T00:00:00Z',
 });
-const usage = (percent) => ({
-  rolling: meter(percent),
-  weekly: meter(percent),
-  monthly: meter(percent),
+const usage = (
+  percent,
+  { rolling = percent, weekly = percent, monthly = percent } = {}
+) => ({
+  rolling: meter(rolling),
+  weekly: meter(weekly),
+  monthly: meter(monthly),
 });
-const account = (name, percent) => ({
+const account = (name, percent, overrides) => ({
   name,
   status: 200,
-  usage: usage(percent),
+  usage: usage(percent, overrides),
 });
 const env = {
   GITHUB_ACTIONS: 'true',
@@ -82,6 +85,49 @@ test('excludes invalid, exhausted, unverified and duplicate credentials while sp
     () => chooseAccount([account('empty', 100)], 'same'),
     /No usable/
   );
+});
+
+test('prefers a key at 50% rolling usage over one at the 95% rolling cutoff', () => {
+  // Keep both accounts in the same bottleneck band so the seed would otherwise choose the reserve key.
+  const accounts = [
+    account('preferred', 50, { monthly: 90 }),
+    account('reserve', 50, { rolling: 95 }),
+  ];
+  assert.equal(chooseAccount(accounts, 'same').name, 'preferred');
+});
+
+test('prefers a key at 50% weekly usage over one at the 98% weekly cutoff', () => {
+  const accounts = [
+    account('preferred', 50, { monthly: 90 }),
+    account('reserve', 50, { weekly: 98 }),
+  ];
+  assert.equal(chooseAccount(accounts, 'same').name, 'preferred');
+});
+
+test('keeps a key at 94% rolling and 97% weekly usage eligible for preferred selection', () => {
+  const accounts = [
+    account('alternative', 90),
+    account('near-cutoffs', 50, { rolling: 94, weekly: 97 }),
+  ];
+  assert.equal(chooseAccount(accounts, 'same').name, 'near-cutoffs');
+});
+
+test('uses the existing seeded selection among usable keys when all are in reserve', () => {
+  const accounts = [
+    account('empty', 100),
+    account('rolling-reserve', 50, { rolling: 95 }),
+    account('weekly-reserve', 50, { weekly: 98 }),
+  ];
+  assert.equal(chooseAccount(accounts, 'review-start').name, 'rolling-reserve');
+  assert.equal(chooseAccount(accounts, 'same').name, 'weekly-reserve');
+});
+
+test('keeps a key with 99% monthly usage eligible for preferred selection', () => {
+  const accounts = [
+    account('alternative', 90),
+    account('high-monthly', 50, { monthly: 99 }),
+  ];
+  assert.equal(chooseAccount(accounts, 'same').name, 'high-monthly');
 });
 
 test('usage parsing accepts only complete safe quota fields', () => {
