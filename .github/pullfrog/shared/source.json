@@ -42,8 +42,8 @@
     "pullfrog-review-runtime/lifecycle.test.mjs": "159ebd95f3de24af6ccb203a78712367146d9bef",
     "pullfrog-review-runtime/review-plugin.test.mjs": "159ebd95f3de24af6ccb203a78712367146d9bef",
     "pullfrog-opencode-pool/action.yml": "e60ccd7bd5f28da4102532426a6a8f163b8ba813",
-    "pullfrog-opencode-pool/index.mjs": "e60ccd7bd5f28da4102532426a6a8f163b8ba813",
-    "pullfrog-opencode-pool/pool.mjs": "a6e6574f19883721f424d0a781e7f651f6e19e77",
-    "pullfrog-opencode-pool/pool.test.mjs": "a6e6574f19883721f424d0a781e7f651f6e19e77"
+    "pullfrog-opencode-pool/index.mjs": "baf12ae556efb5bfb4e23cac73a4ec14ecc2cb5b",
+    "pullfrog-opencode-pool/pool.mjs": "baf12ae556efb5bfb4e23cac73a4ec14ecc2cb5b",
+    "pullfrog-opencode-pool/pool.test.mjs": "baf12ae556efb5bfb4e23cac73a4ec14ecc2cb5b"
   }
 }

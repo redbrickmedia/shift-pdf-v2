@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
+import { setTimeout as sleepFor } from 'node:timers/promises';
 
 const ROLLING_RESERVE_PERCENT = 95;
 const WEEKLY_RESERVE_PERCENT = 98;
+const USAGE_RETRY_DELAYS_MS = [1_000, 2_000, 4_000];
+const POOL_RETRY_DELAYS_MS = [15_000, 30_000, 60_000];
 
 export const isPoolName = (name) => /^OPENCODE_API_KEY_[1-9]\d*$/.test(name);
 const object = (value) =>
@@ -32,15 +35,19 @@ export function parseUsage(value) {
   return usage;
 }
 
+function exclusionReason(account) {
+  if (account.duplicate) return 'duplicate credential';
+  if (account.error) return account.error;
+  if (account.status !== 200) return 'HTTP ' + account.status;
+  if (!account.usage) return 'invalid usage response';
+  for (const [window, meter] of Object.entries(account.usage)) {
+    if (meter.status !== 'ok') return window + ' rate-limited';
+    if (meter.percent >= 100) return window + ' 100%';
+  }
+}
+
 export function chooseAccount(accounts, seed) {
-  const usable = accounts.filter(
-    (account) =>
-      account.status === 200 &&
-      account.usage &&
-      Object.values(account.usage).every(
-        (meter) => meter.status === 'ok' && meter.percent < 100
-      )
-  );
+  const usable = accounts.filter((account) => !exclusionReason(account));
   if (!usable.length)
     throw Error(
       'No usable OpenCode Go account. Check the quota report or update Pullfrog organization secrets.'
@@ -70,7 +77,14 @@ export function chooseAccount(accounts, seed) {
 
 export async function collectManagedPool(
   env,
-  { fetch: request = fetch, mask = () => {}, verifyIdentity = false } = {}
+  {
+    fetch: request = fetch,
+    mask = () => {},
+    verifyIdentity = false,
+    mode = 'report',
+    sleep = sleepFor,
+    log = () => {},
+  } = {}
 ) {
   if (
     env.GITHUB_ACTIONS !== 'true' ||
@@ -86,14 +100,19 @@ export async function collectManagedPool(
     );
   }
   const calls = [];
-  async function get(url, headers, stage) {
+  async function get(
+    url,
+    headers,
+    stage,
+    signal = AbortSignal.timeout(30_000)
+  ) {
     let response;
     try {
       response = await request(url, {
         method: 'GET',
         headers,
         redirect: 'error',
-        signal: AbortSignal.timeout(30_000),
+        signal,
       });
     } catch {
       throw Error(
@@ -182,51 +201,110 @@ export async function collectManagedPool(
     );
 
   const credentials = new Map();
-  const accounts = [];
+  const duplicates = [];
   const seen = new Set();
-  const pending = stored
-    .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
-    .filter(([name, raw]) => {
-      const value = raw.trim();
-      if (seen.has(value)) {
-        accounts.push({ name, duplicate: true });
-        return false;
-      }
-      seen.add(value);
-      mask(value);
-      credentials.set(name, value);
-      return true;
-    });
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(4, pending.length) }, async () => {
-      while (next < pending.length) {
-        const [name] = pending[next++];
-        const account = { name };
-        try {
-          const usageResponse = await get(
-            'https://opencode.ai/inference/go/v1/usage',
-            {
-              Authorization: 'Bearer ' + credentials.get(name),
-              'User-Agent': 'shift-pullfrog-quota-monitor/1.0',
-            },
-            'usage:' + name
-          );
-          account.status = usageResponse.status;
-          if (usageResponse.ok)
-            account.usage = parseUsage(
-              await json(usageResponse, 'usage:' + name)
-            );
-        } catch {
-          account.error = 'Usage unavailable or invalid; account excluded.';
+  for (const [name, raw] of stored.sort(([a], [b]) =>
+    a.localeCompare(b, undefined, { numeric: true })
+  )) {
+    const value = raw.trim();
+    if (seen.has(value)) {
+      duplicates.push({ name, duplicate: true });
+      continue;
+    }
+    seen.add(value);
+    mask(value);
+    credentials.set(name, value);
+  }
+
+  async function readAccount(name) {
+    const signal = AbortSignal.timeout(30_000);
+    let usageResponse;
+    try {
+      usageResponse = await get(
+        'https://opencode.ai/inference/go/v1/usage',
+        {
+          Authorization: 'Bearer ' + credentials.get(name),
+          'User-Agent': 'shift-pullfrog-quota-monitor/1.0',
+        },
+        'usage:' + name,
+        signal
+      );
+    } catch {
+      return { name, error: 'request failed' };
+    }
+    const { status } = usageResponse;
+    if (status !== 200) {
+      // Release the response without reading its body.
+      void usageResponse.body?.cancel().catch(() => {});
+      return { name, status };
+    }
+    let data;
+    try {
+      data = await usageResponse.json();
+    } catch (error) {
+      return {
+        name,
+        status,
+        error:
+          error instanceof SyntaxError
+            ? 'invalid usage response'
+            : 'request failed',
+      };
+    }
+    try {
+      return { name, status, usage: parseUsage(data) };
+    } catch {
+      return { name, status, error: 'invalid usage response' };
+    }
+  }
+
+  const select = mode === 'select';
+  const names = [...credentials.keys()];
+  async function collectUsage() {
+    const accounts = [...duplicates];
+    let next = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(4, names.length) }, async () => {
+        while (next < names.length) {
+          const name = names[next++];
+          let account = await readAccount(name);
+          for (const delay of USAGE_RETRY_DELAYS_MS) {
+            if (
+              !account.error &&
+              account.status !== 429 &&
+              !(account.status >= 500 && account.status <= 599)
+            )
+              break;
+            await sleep(delay);
+            account = await readAccount(name);
+          }
+          accounts.push(account);
         }
-        accounts.push(account);
-      }
-    })
-  );
-  accounts.sort((a, b) =>
-    a.name.localeCompare(b.name, undefined, { numeric: true })
-  );
+      })
+    );
+    return accounts.sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { numeric: true })
+    );
+  }
+
+  let accounts;
+  for (let attempt = 0; ; attempt++) {
+    if (select)
+      log(
+        `OpenCode usage pool attempt ${attempt + 1}/${POOL_RETRY_DELAYS_MS.length + 1}`
+      );
+    accounts = await collectUsage();
+    if (!select) break;
+    let hasUsable = false;
+    for (const account of accounts) {
+      const reason = exclusionReason(account);
+      if (reason) log(`${account.name} excluded: ${reason}`);
+      else hasUsable = true;
+    }
+    if (hasUsable || attempt === POOL_RETRY_DELAYS_MS.length) break;
+    await sleep(POOL_RETRY_DELAYS_MS[attempt]);
+  }
+
   return {
     credentials,
     report: {
