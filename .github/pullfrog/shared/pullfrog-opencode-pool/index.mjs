@@ -7,6 +7,8 @@ try {
   if (!['select', 'report'].includes(mode))
     throw Error('Expected select or report mode.');
   const { report, credentials } = await collectManagedPool(process.env, {
+    mode,
+    log: console.log,
     mask(value) {
       process.stdout.write(
         '::add-mask::' +

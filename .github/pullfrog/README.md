@@ -28,6 +28,18 @@ weekly usage. If none meet both thresholds, all usable accounts are eligible.
 Monthly usage has no reserve threshold. In either case, selection favors a lower
 bottleneck usage band across all three meters and distributes accounts in that
 band by repository/run/attempt.
+
+In both select and report modes, failed requests (including failures while
+reading the response body), HTTP 429 or 5xx, and invalid usage responses are
+retried after 1, 2 and 4 seconds as needed. Each request has a 30-second timeout.
+HTTP 401 and 403 are not retried within a collection.
+
+When select mode finds no usable account, it rechecks the pool after 15, 30 and
+60 seconds as needed without refetching the credentials. Each collection logs
+the numbered names and sanitized reasons for exclusions. The JSON report reflects
+the final collection. Report mode collects the pool once, with per-key retries
+and no pool-level waits.
+
 The selected key is masked and passed only to the native step; full usage reports
 are not uploaded publicly. No GitHub provider secret is needed or granted here.
 
